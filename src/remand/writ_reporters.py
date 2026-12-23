@@ -182,20 +182,14 @@ def render_writ_markdown(ledger: dict[str, Any]) -> str:
     mode = str(ledger.get("mode") or "LIVE")
     conf = ledger.get("confidence")
     conf_str = f"{float(conf) * 100:.1f}%" if isinstance(conf, int | float) else "—"
-    badge = {
-        "SHIP": "PASS · SHIP",
-        "HOLD": "BLOCKED · HOLD",
-        "ABSTAIN": "REVIEW · ABSTAIN",
-        "DRY_RUN": "OFFLINE · DRY_RUN",
-    }.get(verdict, verdict)
-
     receipt = ledger.get("execution_receipt") or {}
+    replay_status = str(receipt.get("status") or "UNKNOWN")
     diff_int = ledger.get("diff_integrity") or {}
     telemetry = ledger.get("telemetry") or {}
 
     lines: list[str] = [
         STICKY_COMMENT_MARKER,
-        f"### Remand Writ — `{badge}`",
+        f"### Remand Writ — `Replay {replay_status} · Recommendation {verdict}`",
         "",
         (
             f"**Repo:** `{ledger.get('instance_id', ledger.get('repo', 'unknown'))}` · "
@@ -216,6 +210,19 @@ def render_writ_markdown(ledger: dict[str, Any]) -> str:
             ]
         )
 
+    if ledger.get("citation_guard_reason"):
+        advisory = "ABSTAIN is advisory under the configured fail_on policy."
+        if "ABSTAIN" in ledger.get("policy", {}).get("fail_on", ["HOLD"]):
+            advisory = "ABSTAIN is blocking under the configured fail_on policy."
+        lines.extend(
+            [
+                "",
+                f"> **Citation guard:** {advisory} "
+                "The guard checks record references, exact excerpts and superseding sources. "
+                "Commitment and evidence claims below remain model assertions.",
+            ]
+        )
+
     if ledger.get("headline_finding"):
         lines.extend(["", f"**Finding:** {ledger['headline_finding']}"])
     if ledger.get("executive_rationale"):
@@ -226,7 +233,7 @@ def render_writ_markdown(ledger: dict[str, Any]) -> str:
             "",
             "| Verification Layer | Status / Measurement |",
             "| :--- | :--- |",
-            f"| **Deterministic Replay** | `{receipt.get('status', 'SKIPPED')}` (exit `{receipt.get('exit_code', '—')}`, `{receipt.get('duration_ms', 0)}ms`, receipt `{str(receipt.get('receipt_sha256') or '')[:16]}`) |",
+            f"| **Deterministic Replay** | `{replay_status}` (exit `{receipt.get('exit_code', '—')}`, `{receipt.get('duration_ms', 0)}ms`, receipt `{str(receipt.get('receipt_sha256') or '')[:16]}`) |",
             (
                 "| **Diff-Integrity Scan** | "
                 f"`{len(diff_int.get('changed_files') or [])}` files · "

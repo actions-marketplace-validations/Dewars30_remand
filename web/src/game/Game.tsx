@@ -104,11 +104,34 @@ function Intro({ onStart, friend }: { onStart: () => void; friend: number | null
         Free to play. No key or sign-up required. We chose the cases after recording the runs.{" "}
         The {TOTAL} scored cases include {TOTAL - CONSTRUCTED} original records and {CONSTRUCTED} version with a fictional decision.
       </p>
-      <p className="mt-3 max-w-[56ch] text-[14px] text-[var(--paper-ink-muted)]">
-        In a separate experiment, Savant read a 3.49M-token bundle and voted <strong>HOLD</strong>.
-        The same model with a 96K window and search voted <strong>SHIP</strong>.{" "}
+      <a href="/checks" className="mt-5 block rounded-[2px] border border-[var(--paper-ink)] border-l-[4px] border-l-[var(--subq-emerald)] p-4 text-left hover:bg-black/5">
+        <strong>Both requests returned 200. One URL got :None. →</strong>
+        <span className="mt-1 block text-[15px]">
+          One 4,019,172-token pass across 16 repos, offline Uvicorn/Starlette replay, and 10 open agent PRs.
+        </span>
+      </a>
+      <a href="/context" className="mt-3 block rounded-[2px] border border-[var(--paper-ink)] p-4 text-left hover:bg-black/5">
+        <strong>Explore 3.79 million prompt tokens →</strong>
+        <span className="mt-1 block text-[15px]">
+          Same patch. Remove a fictional ruling and see when Savant changes its mind.
+        </span>
+      </a>
+      <a href="/trial" className="mt-3 block rounded-[2px] border border-[var(--paper-ink)] p-4 text-left hover:bg-black/5">
+        <strong>Put Remand on trial →</strong>
+        <span className="mt-1 block text-[15px]">
+          A game requires one font. A patch adds a second. Make your call, then check Remand’s evidence.
+        </span>
+      </a>
+      <p className="mt-4 max-w-[56ch] text-[14px] text-[var(--paper-ink-muted)]">
+        In one fictional case, Savant voted <strong>HOLD</strong> with the full 3.49M-token
+        record and <strong>SHIP</strong> with 96K and search. We later found a shortcut.
+        Counting accepted and rejected decisions predicted all 12 answers in the set. We can’t tell how
+        Savant reached this one.{" "}
         <a href="#/runs/f6_e10_multihop_win" className="font-medium text-[var(--subq-cobalt)] underline underline-offset-4 hover:text-[var(--paper-ink)]">
           Watch the synthetic case →
+        </a>{" · "}
+        <a href="https://github.com/Dewars30/remand/blob/158e4f5d682e3373cea8415dd77134122223d576/docs/ADDENDUM_E11.md#the-e10-shortcut" className="underline underline-offset-4">
+          Check the shortcut
         </a>
       </p>
       <Teaser />
@@ -197,6 +220,9 @@ function Score({ answers, onReplay }: { answers: Record<string, Ruling>; onRepla
         </div>
       </section>
       <section className="mx-auto max-w-[760px] px-5 py-8 sm:px-8">
+        <a href="/context.html" className="mb-6 block text-lg font-semibold underline underline-offset-4">
+          Explore the evidence behind 56 Savant calls →
+        </a>
         <a
           href="#/hard"
           className="mb-6 flex items-center justify-between gap-4 rounded-[2px] border border-[var(--paper-ink)] border-l-[4px] border-l-[var(--subq-cobalt)] bg-white p-4 text-[17px] font-semibold leading-[1.4] text-[var(--paper-ink)] transition-colors hover:bg-[var(--paper-surface)]"

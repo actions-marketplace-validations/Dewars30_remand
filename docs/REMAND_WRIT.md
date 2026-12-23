@@ -4,7 +4,7 @@
 
 Start with the execution receipt. A failing check forces `HOLD`. A skipped check leaves the behavior untested by Remand. Then read the cited evidence. If the agent says a requirement changed, look for the decision that authorized that change. [See a real example](DOCKET.md#who-approved-the-exception).
 
-Run `remand-writ` locally with `uvx` or in GitHub Actions with `Dewars30/remand@v1.0.2`. Checks run locally by default. Set `--replay-docker-image` for Docker with networking disabled. A live audit sends the handoff and available trace evidence to Snap 1.3, then the assembled record to Savant 1.4. A session trace requires `--trace`. The `--pr` option adds the PR discussion and directly referenced issues, subject to collection limits.
+Run `remand-writ` locally with `uvx` or in GitHub Actions with `Dewars30/remand@v1.1.2`. Checks run locally by default. Set `--replay-docker-image` for Docker with networking disabled. A live audit sends the handoff and available trace evidence to Snap 1.3, then the assembled record to Savant 1.4. A session trace requires `--trace`. The `--pr` option adds the PR discussion and directly referenced issues, subject to collection limits.
 
 ### What you get
 
@@ -22,7 +22,7 @@ Run `remand-writ` locally with `uvx` or in GitHub Actions with `Dewars30/remand@
 Use [uv](https://docs.astral.sh/uv/) with Python 3.13 in a trusted checkout. Check `.remand.toml` first. Even with `--dry-run`, Remand executes a test command configured there or supplied with `--replay-cmd`. Replace `origin/main` if your PR targets another branch.
 
 ```bash
-uvx --from git+https://github.com/Dewars30/remand@v1.0.2 remand-writ \
+uvx --from git+https://github.com/Dewars30/remand@v1.1.2 remand-writ \
   --repo . --base origin/main --head HEAD \
   --markdown .remand-writ/decision_ledger.md \
   --dry-run
@@ -35,7 +35,7 @@ Open `.remand-writ/decision_ledger.md` to inspect the diff checks and execution 
 For a trusted Python checkout with `SUBQ_API_KEY` configured, use the command below. Replace the test command with the check that covers the behavior under review. Use an isolated environment for untrusted revisions.
 
 ```bash
-uvx --from git+https://github.com/Dewars30/remand@v1.0.2 remand-writ \
+uvx --from git+https://github.com/Dewars30/remand@v1.1.2 remand-writ \
   --repo . --base origin/main --head HEAD \
   --replay-cmd "uv run pytest -q" \
   --markdown .remand-writ/decision_ledger.md \
@@ -45,7 +45,7 @@ uvx --from git+https://github.com/Dewars30/remand@v1.0.2 remand-writ \
 
 Add `--pr owner/repo#123` to include the PR discussion, review comments and directly referenced issues.
 
-### Drop-In GitHub Action (`uses: Dewars30/remand@v1.0.2`)
+### Drop-In GitHub Action (`uses: Dewars30/remand@v1.1.2`)
 
 ```yaml
 name: Remand Writ PR Audit
@@ -64,7 +64,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: Dewars30/remand@v1.0.2
+      - uses: Dewars30/remand@v1.1.2
         with:
           replay-cmd: uv run pytest -q
           subq-api-key: ${{ secrets.SUBQ_API_KEY }}
@@ -99,7 +99,7 @@ Generated from [`action.yml`](../action.yml) by `scripts/render_claims.py`; CI f
 | Output | Description |
 |---|---|
 | `verdict` | Final Remand Writ verdict (SHIP, HOLD, ABSTAIN, or DRY_RUN). |
-| `confidence` | Model confidence score (empty in DRY_RUN). |
+| `confidence` | Confidence for the final recommendation, empty for DRY_RUN and policy-withheld SHIP. |
 | `writ-sha256` | Canonical SHA-256 digest of the hash-bound Decision Ledger. |
 | `replay-status` | Deterministic execution replay status (PASS, FAIL, or SKIPPED). |
 | `ledger-path` | Path to decision_ledger.json. |
@@ -130,11 +130,49 @@ On the SQLGlot task, a single changed string mattered. Running the relevant test
 
 ## 3. Declarative Policy Configuration (`.remand.toml`)
 
+The current Markdown heading reports the replay status and recommendation separately. For example, `Replay SKIPPED · Recommendation SHIP` means the model recommended shipping without a replay. Older releases, including v1.0.2, can display `PASS · SHIP` in that situation. Read the execution receipt when reviewing older reports.
+
+In Remand’s own [manual workflow](../.github/workflows/remand-writ.yml), a request for a live audit requires a `PASS` replay receipt, even if missing credentials cause the action to fall back to dry-run mode. A skipped or missing replay fails the job. With a passing replay, `ABSTAIN` stays advisory and `HOLD` still blocks. Explicit dry runs keep their existing behavior. This extra check belongs to the workflow. The CLI uses `fail_on` to set its exit status.
+
+### When the PR cites itself
+
+Set `require_citation_proof = true` under `[policy]` to check a proposed SHIP after replay rules run. Remand enables it in this repository. It defaults to off for other projects. Supply `--pr owner/repo#123` to include the PR discussion and identify the PR under review.
+
+- The model must cite at least one evidence anchor. The guard checks anchor IDs, layers, paths and commitment references against the compiled records. Each anchor needs a nonblank verbatim excerpt that occurs as a contiguous substring in its own record. Whitespace differences can cause abstention. Duplicate placeholders cannot serve as quotes. Use `NONE` for an absent superseding decision on a commitment that remains active.
+- Each superseding decision must cite a nonempty L2 record with its own text from a separate referenced GitHub issue or PR, or from Git history at a distinct base commit. Choose a trusted base. Governance documents read from the checkout are ineligible because the patch can edit them. A second citation does not cancel an offending one.
+- A failed check changes SHIP to ABSTAIN with `verdict_override_reason = "missing_citation_proof"`. The replay receipt stays intact. For policy abstentions the original model confidence stays with the model recommendation in the JSON ledger. As with other abstentions, `fail_on` controls the CLI exit code.
+
+The current PR record combines the description and comments. Even a genuine approval in those comments will need human review under this policy. A separate issue can pass this source check without establishing the author’s authority. The guard cannot validate completeness, meaning, omitted exceptions, or whether the cited decision applies to this patch. [Reproduce five local examples](../README.md#put-remand-on-trial).
+
+When `require_citation_proof = true` and replay is `SKIPPED` on a `SHIP`, `verdict_override_reason` stays `"missing_execution_proof"` and any citation objection is recorded separately in `citation_guard_warning`. On a `HOLD` with no override, a citation objection is recorded in `hold_citation_warning` without downgrading the fail-closed `HOLD`.
+
+### Multi-repo packing, streaming, and prefix caching (`v1.1.1`)
+
+- `--dep-repo <path>` (repeatable) packs local dependency repository working directories into `L1_REPO` under `deps/<dir_name>/<rel_path>`, rejects duplicate directory basenames, respects exclude globs, and skips symlinks that escape their repository root.
+- `--stream` enables SSE streaming (`stream_options: {"include_usage": true}`) with `ttft_ms` and `reasoning_tokens` telemetry, requires a terminal `finish_reason` before accepting completion, and distinguishes missing usage from zero usage; transient `429/502/503/504/529` retries run only before any streamed content arrives.
+- `--cache-key <key>` sends `prompt_cache_key` (and per-request `x-session-id` in `SubQClient`) for warm prefix-cache reuse.
+
+### MCP server (`remand-mcp`)
+
+The stdio server exposes `remand_size`, `remand_audit`, `remand_verify_ledger` and `remand_check_citation`. By default `remand_audit` plans the audit without calling the model or running the repository’s replay command. Explicit commands can execute even in dry-run mode. Use a trusted checkout and review the command first.
+
+- **Upgrading from v1.1.1?** Check any client that sends `replay_cmd`. Previously, the repository could select a Docker image. In v1.1.2, MCP ignores both replay settings in `.remand.toml`. A command alone runs on the host, even during a dry run. To keep running in Docker, send a trusted `replay_docker_image` together with `replay_cmd`.
+- **Direct CLI** `remand-writ --dry-run` still honors the configured replay command and image.
+
+```json
+{"mcpServers": {"remand": {"command": "uvx", "args": ["--from", "git+https://github.com/Dewars30/remand@v1.1.2", "remand-mcp"]}}}
+```
+
+Agent skills are shipped for [Claude Code](../integrations/claude-code/remand/SKILL.md), [OpenCode](../integrations/opencode/SKILL.md), and [Codex](../integrations/codex/SKILL.md).
+
+### Configuration example
+
 Place a `.remand.toml` file at repository root (or pass `--config path/to/remand.toml`):
 
 ```toml
 [policy]
 fail_on = ["HOLD"]                # Verdicts that return non-zero exit (2 for HOLD, 3 for ABSTAIN)
+require_citation_proof = false    # Check cited records and the source of superseding decisions
 require_execution_proof = false   # Set true to downgrade SHIP -> ABSTAIN if replay is SKIPPED
 max_bundle_tokens = 3500000       # Guardrail preventing runaway live API payloads
 
@@ -184,7 +222,7 @@ Attestation is off by default. Turn it on with `attest: true`; the action then p
     steps:
       - name: Run Remand Writ
         id: writ
-        uses: Dewars30/remand@v1.0.2
+        uses: Dewars30/remand@v1.1.2
         with:
           replay-cmd: uv run pytest -q
           subq-api-key: ${{ secrets.SUBQ_API_KEY }}

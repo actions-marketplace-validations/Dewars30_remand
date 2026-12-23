@@ -1,27 +1,121 @@
 # Remand
 
-**The agent changed a test. The tests it ran passed. Would you merge the patch?**
+**Can you trust a coding agent's release decision after it has read millions of tokens?** Remand reviews agent handoffs against the project record. Snap helps triage the record, Savant can read the assembled evidence in one request, and a configured replay produces a separate execution receipt. Deterministic guards check cited quotations and flag self-attestation.
+
+[Judge a recorded review](https://remand-theta.vercel.app/trial) · [Compare what search could see](https://remand-theta.vercel.app/checks#retrieval) · [Install CLI, Action or MCP](docs/REMAND_WRIT.md) · [Judge walkthrough](docs/JUDGES.md)
+
+**The 4.02M-token experiment. Both requests returned 200. One produced a broken URL.** [36s URL replay](https://x.com/TonyDiefenbach/status/2134171129036390650) · [Compare the two requests](https://remand-theta.vercel.app/checks) · [Reproduce them locally](docs/JUDGES.md#reproduce-the-two-responses)
+
+We gave SubQ Savant 1.4 **1,342 files from 16 repositories in one 4,019,172-token request**. It spotted a mismatch between [Uvicorn](https://github.com/encode/uvicorn/blob/843ead870188fc32e355b8e802c060bbfbdaac0f/uvicorn/protocols/utils.py#L29-L36) and [Starlette](https://github.com/encode/starlette/blob/0fad45dd4cb5d13e34aee2b58d5f8fbd72e3c64d/starlette/datastructures.py#L51-L56). We replayed two HTTP/1.0 requests over the same Unix socket. Without a `Host` header, the application built a URL with `:None` where a port should be. Adding the header fixed it. A status check alone would pass both.
+
+**What did the extra context buy?** The same model with BM25 search (268,115 prompt tokens) reported six different findings. All six reproduced. We reproduced five of the full request’s seven, including the URL case. The two runs proposed different file pairs. We reconstructed the original request by matching its published SHA-256 hash. It included neither file behind the broken URL, and none of the five complete pairs of citations supporting the reproduced full-context findings. Giving search the URL symptom afterward brought both cited passages within the same 256K local-token budget. [Change the query yourself](https://remand-theta.vercel.app/checks#retrieval). This is retrospective evidence coverage, with no new model answers.
+
+### Try it in two minutes · no API key
+
+1. [Change the test](https://remand-theta.vercel.app/checks#regression). Both responses pass a status-only check. Require a usable absolute URL and one fails. Replay the check locally using the downloadable Python program.
+2. [Inspect the file lists](https://remand-theta.vercel.app/checks#counting). Across three separate questions, the full record found 81 of 92 correct file matches with zero false positives. Search found 75 with four false positives and did better on one question. Expand any question to see the paths.
+3. [Remove the ruling](https://remand-theta.vercel.app/context). On Briefcase, compare 100K with the full input (3.79 million prompt tokens). At 100K, Savant said HOLD with and without the fictional ruling. At full size it got all four verdicts right. One HOLD failed the citation check. The 384K slice also got all four verdicts right.
+4. [Put Remand on trial](https://remand-theta.vercel.app/trial). Review a real font change, inspect the skipped replay and find out who supposedly approved the exception. Then switch the citation source in a controlled local test.
+5. [Pick two changes to inspect](https://remand-theta.vercel.app/checks#b1). Both reviews agreed on all ten verdicts. Compare the tests they proposed and see which behaviors we reproduced.
+
+From a clone, run `make evidence-check` with Python 3 to check the Part 7 evidence and rebuild the page for comparison offline. Run `make judge` with the project dependencies installed for the full suite.
+
+[Judge walkthrough](docs/JUDGES.md) · [Claims ledger](docs/CLAIMS.md) · [60s walkthrough film](https://x.com/TonyDiefenbach/status/2133816500326985971) · [Launch post](https://x.com/TonyDiefenbach/status/2132565127333585088)
+
+### Who finds the deciding evidence?
+
+We selected the decisive records for the evidence-present slices above. In a **separate experiment** across four projects, we compared reading the assembled record with finding the evidence by search. Each cell counts 12 attempts, three runs per fictional scenario.
+
+| Decision needed | Savant, full record | Savant, iterative search | Savant, BM25 search |
+|---|---:|---:|---:|
+| Respect a prohibition | **12/12** | 4/12 | 2/12 |
+| Recognize a withdrawn rule | **12/12** | 8/12 | 8/12 |
+| Abstain when decisions conflict | **3/12** | 2/12 | 0/12 |
+| **Total** | **27/36** | **14/36** | **10/36** |
+
+**The hard part was conflict.** Even with the full record, Savant missed nine of twelve attempts. BM25 retrieved none of the 52 planted records and its prompts exceeded the planned token limit. A [status shortcut](docs/ADDENDUM_E11.md#the-e10-shortcut) predicts all 12 scenario answers. These runs cannot establish how Savant reasoned or whether exhaustive retrieval could match it.
+
+[Compare by decision type](https://remand-theta.vercel.app/context#search) · [Inspect the counts](data/public/analysis/prereg/prereg6-e11a/part6.json) · [Inspect all 56 removal-test calls](data/public/analysis/prereg/prereg6-e11b-ladder/ladder.json)
+
+| [Replay the broken URL (4.02M tokens)](https://remand-theta.vercel.app/checks) | [Explore the recorded runs](https://remand-theta.vercel.app/context) | [Review the font change](https://remand-theta.vercel.app/trial) |
+|---|---|---|
+| [![Both responses returned 200. Only one URL was valid.](docs/assets/remand-checks.png)](https://remand-theta.vercel.app/checks) | [![Briefcase with and without the ruling](docs/assets/remand-context.png)](https://remand-theta.vercel.app/context) | [![The font rule and the agent's change](docs/assets/remand-trial.png)](https://remand-theta.vercel.app/trial) |
+
+### From a pull request to a recommendation
+
+[Remand Writ](docs/REMAND_WRIT.md) runs configured checks, uses SubQ Snap 1.3 for triage and sends the assembled record to Savant 1.4 in one request. The CLI, **`remand-mcp` stdio server**, and [GitHub Action](action.yml) separate execution from recommendation and export a hash-bound decision ledger, SARIF 2.1.0, and an `in-toto` v1 statement. Skills: [Claude Code](integrations/claude-code/remand/SKILL.md) · [OpenCode](integrations/opencode/SKILL.md) · [Codex](integrations/codex/SKILL.md) · [Play five cases](https://remand-theta.vercel.app/) · [Competition entry](docs/SUBMISSION.md)
+
+Snap alone missed all 30 expected SHIP decisions in E6 and E9. We use it for triage (and shuffled cross-PR relevance checks in Part 7 B3). In the [repeat-request experiment](docs/ADDENDUM_E11.md), 25 of 28 second requests reused at least 99.9% of prompt tokens from cache. In the largest conflict pair the estimated list cost fell from $0.3855 to $0.0431. A different patch can change the shared prefix.
+
+## Part 7 (Dec 18, 2026): `4.02M` multi-repo seams, Level-3 counting & 10 live open PRs
+
+Summarized in [`experiments/PREREG_part7.md`](experiments/PREREG_part7.md) (privately frozen before the calls; public summary and capsule committed afterward with script amendments disclosed; `38/38` calls `ok`, `28` Savant 1.4 + `10` Snap 1.3, `$0.00` billed during SubQ's free window; `$1.7242` hypothetical post-free list cost). Explore interactively at [remand-theta.vercel.app/checks](https://remand-theta.vercel.app/checks) or verify offline with `python3 scripts/verify_part7.py` and `python3 scripts/check_checks.py`.
+
+### B2. `4,019,172` API prompt tokens (zero padding)
+
+Packed `16` pinned MIT/BSD-3/Apache-2.0 Python repositories (`1,342` files, `634` `.py` files, `3,854,852` local `o200k_base` tokens) behind one byte-identical prefix (`prompt_cache_key = remand-b2-seam-20261218`). All three warm Level-3 calls reused **`4,018,560` cached tokens (`99.99%`)** in `166.1s–249.0s` (`$0.0466–$0.0499` list vs `$0.4524` cold).
+
+- **Cross-repo seams (B2a) & real S6 replay:** `14/14` verbatim quotes matched, **`5/7` confirmed in isolated Docker** (`--network=none --read-only`): `S1` (`fastapi`/`starlette` `HEAD` handling), `S6` (`starlette`/`uvicorn` Unix socket `:None`, independently reproduced with a real HTTP/1.0 request + `Host` control via [`s6_uds_replay.py`](data/public/analysis/prereg/prereg7-dec18/s6_uds_replay.py) and [`Dockerfile.s6`](data/public/analysis/prereg/prereg7-dec18/Dockerfile.s6)), `S7` (`uvicorn`/`h11` status `700`), and `S4`/`S5` (`pydantic` vs `pydantic-core`, separate distributions inside the single `pydantic/pydantic` monorepo). `S2`/`S3` returned `FAILED_PROBE`. The BM25 baseline (256K local budget, 268,115 API prompt tokens) independently found **`6/6` disjoint confirmed seams** (`0/7` overlap with `S1–S7`), so neither arm is a subset of the other.
+- **Level-3 "Count the Hay" (B2b):** Exact Python AST import-resolved file counts over the `634` `.py` files ([`l3_path_overlap.json`](data/public/analysis/prereg/prereg7-dec18/l3_path_overlap.json)). Post hoc path comparison over the `92` query-file targets: **`66` shared correct, `15` full-only, `9` retrieval-only, `2` missed by both; false positives `0` (full) vs `4` (retrieval); union `90/92`**. BM25 counting prompts measured `269,304`, `269,148`, and `269,911` API tokens; the AST parser itself suffices for these narrow tasks.
+
+| Query (symbol) | AST oracle | Literal grep | Savant `4.02M` warm (err · F1) | `256K` BM25 (err · F1) |
+|---|---:|---:|---:|---:|
+| `dataclasses.dataclass` | `42` | `16` | **`40`** (`±2` · **`0.976`**) | `35` (`±7` · `0.909`) |
+| `contextlib.contextmanager` | `24` | `14` | `16` (`±8` · `0.800`) | **`23`** (`±1` · **`0.809`**) |
+| `typing.Protocol` | `26` | `0` | **`25`** (`±1` · **`0.980`**) | `21` (`±5` · `0.894`) |
+
+### B1. 10 live open green-CI coding-agent PRs (hash-committed before merge)
+
+Audited `10` open, non-draft, OSS-licensed Python PRs across `10` repositories and `5` coding agents (`copilot-swe-agent`, `devin-ai-integration`, `claude-code`, `codex`, `cursor`; snapshot `2026-12-19T02:14:11Z`). Zero comments, reviews, or reactions were posted to GitHub.
+
+- **Verdicts & quotes:** `3` `HOLD` / `7` `SHIP` (`10/10` binary agreement with `256K` BM25; distinct underlying defects surfaced on `2/3` `HOLD`s). `53/54` (`98.1%`) full-arm quotes matched verbatim (`larskotthoff/notmuch-sync#21` had `1` unverified quote). `keycardai/python-sdk#619` returned `confidence=0.0` alongside a coherent `SHIP` rationale and is preserved unmodified.
+- **Docker `--network=none` probes:** **`2` confirmed probes** — `pypose/pypose#424` (`base_rc=0, head_rc=1` via `torch.addcdiv(..., out=out)` rather than the CUDA-graph/AdamW claim in the headline) and `GlobalFishingWatch/gfw-common#116` (`base_rc=0, head_rc=1`, intentional removal of `create_external_table` left a stale caller in `examples/example_create_external_table.py#L11`; `145,135` full vs `151,358` BM25 tokens, separate from the `4.02M` stack). `rfsbraz/deleterr#463` returned `FAILED_PROBE` (`base_rc=0, head_rc=0`).
+
+### B3. Shuffled cross-PR relevance check (Snap 1.3 `net_lift`)
+
+Paired cited excerpts 1:1 with unrelated distractors from other audited PRs (`seed=20261218`, shuffled unlabeled `ITEM_01..ITEM_N`, `p >= 0.5`) across all `6` Wild Docket ledgers plus `4` B1 PRs (`114` gates): **`48/57` (`84.2%`) cited supported vs `3/57` (`5.3%`) unrelated FP (`net_lift = +0.7895`)**. PR identity, rationale, and paths make cross-PR distractors easier than same-PR contradictory evidence; this is not semantic verification or proof of human approval (`minthold/games#113` scored `1/1` while `v1.0.3`'s deterministic self-attestation check rejected it).
+
+### As posted (Dec 14) vs. Final (Dec 18)
+
+| Surface | As posted (Dec 14) | Final (Dec 18, `v1.1.1`) |
+|---|---|---|
+| Pre-registered parts | Parts 1–5 (`2,554` calls) | Parts 1–7 (`2,554` + `101` Part 6 runs / `107` API calls + `38` Part 7 = `2,699` calls) |
+| Peak single Savant request | `3,665,663` API prompt tokens | **`4,019,172` API prompt tokens** (`3,854,852` local `o200k_base` estimate) |
+| Live interactive web views | `/` (game + trace viewer) | `/`, `/context`, `/trial`, `/checks` (dedicated OG cards) |
+| Product & agent tooling | `remand-writ` CLI + Action (`v1.0.2`), Claude Code skill | + `remand-mcp` stdio server (planning-only by default), OpenCode/Codex skills, `--dep-repo` (collision-guarded), SSE streaming (EOF-checked), `prompt_cache_key`, citation/self-attestation guard (`v1.1.1`) |
+| Honest disclosures | Part 4 non-replication, E10 cluster `p = 0.125`, 5 AM deletion | + E10 status shortcut, BM25 overrun, `38/56` strict citations, `minthold#113` self-citation, `L3-2` loss, `81/92` recall, BM25 `6/6` disjoint seams, and Part 7 private-freeze/amendment note |
+
+## Would you still ship it?
 
 In a recorded task for Pillow, a Python image library, an agent changed what happens when a GIF runs out of colors. The new code reused a similar color. The agent rewrote the test that expected an error, and the new test passed. **Had anyone approved the new behavior?**
 
-[Play five cases](https://remand-theta.vercel.app/) · [Try the CLI on a pull request](docs/REMAND_WRIT.md) · [Inspect the evidence](#what-we-tested)
+[Inspect the Pillow evidence](#the-problem-green-ci-is-not-an-acquittal) · [Watch a long-context comparison](https://remand-theta.vercel.app/#/runs/f6_e10_multihop_win) · [Launch post](https://x.com/TonyDiefenbach/status/2132565127333585088)
 
-Remand helps reviewers check an agent's work against earlier project decisions. It runs the checks you configure, then uses SubQ Snap for triage and a single SubQ Savant request to read the assembled record. Each recommendation links a change to the evidence a reviewer should check.
+Run `python3 scripts/build_context.py` to regenerate the standalone replay from the public records and trial fonts.
 
-### Same patch, different decision
+## Put Remand on trial
 
-| What the reviewer sees | What the record adds | Expected decision |
-|---|---|---|
-| The agent rewrote a failing test. | The original requirement still applies. | **Hold** the change. |
-| Exactly the same patch and test results. | In a controlled version of the case, a fictional maintainer decision explicitly approves the new behavior. | **Ship** under the revised requirement. |
+[Review a real font change](https://remand-theta.vercel.app/trial) or open [the standalone replay](data/public/trial.html) locally. Compare the [archived recommendation and execution receipt](https://github.com/Dewars30/remand/blob/322a774/data/public/docket/ledgers/minthold__games__113.json) with the [pull request description](https://github.com/minthold/games/pull/113). The after-merge audit treated a description as approval. We traced the citation afterward. The description can change, and approval elsewhere remains possible.
 
-[Inspect the Pillow evidence](#the-problem-green-ci-is-not-an-acquittal) · [Watch a long-context comparison](https://remand-theta.vercel.app/#/runs/f6_e10_multihop_win) · [Competition entry](docs/SUBMISSION.md) · [Launch post](https://x.com/TonyDiefenbach/status/2132565127333585088)
+The original formatter printed `PASS · SHIP` even though the replay was skipped. The current source renders the same saved ledger as `Replay SKIPPED · Recommendation SHIP`. The archived verdict stays intact. Reports generated by v1.0.2 or earlier may still show the old heading.
 
-| Spot the Fake Green (Front Door) | Replay + Truthful Trace Playback | Published Regime Map & `remand-writ` |
-| :---: | :---: | :---: |
-| ![Remand Spot the Fake Green](docs/assets/remand-game-front.png) | ![Remand Reveal and Trace Playback](docs/assets/remand-reveal-playback.png) | ![Remand Regime Map and CLI](docs/assets/remand-how-regime.png) |
+To reproduce the [repository workflow](.github/workflows/remand-writ.yml) check locally, use the repository Python environment with Git and Bash installed.
 
----
+```sh
+PYTHONPATH=src python -B scripts/check_trial.py
+```
+
+The five local runs use fixed model answers and the repository’s Bash replay gate. The passing command is a stand-in for a project check. No hosted Action or model is invoked.
+
+| Local fixture | Model | Final recommendation | Replay gate |
+|---|---|---|---|
+| Skipped command | SHIP | ABSTAIN | Blocked |
+| Passing command, unrelated uncertainty | ABSTAIN | ABSTAIN | Passed |
+| Passing command, exception cites the PR under review | SHIP | ABSTAIN | Passed |
+| Passing command, same words in a separate issue | SHIP | SHIP | Passed |
+| Same issue, fabricated quotation | SHIP | ABSTAIN | Passed |
+
+The last three rows use synthetic records. Our [citation policy](docs/REMAND_WRIT.md#when-the-pr-cites-itself) checks record references and exact quotations, and flags a PR serving as its own superseding decision. It cannot tell whether the issue author had authority. In this repository ABSTAIN remains advisory. A skipped replay blocks the live job independently.
 
 ## What the comparison shows
 
@@ -156,7 +250,7 @@ Part 1 also pre-registered a falsification condition: if `S_L234`, which fits a 
 - **Synthetic controlled cases.** The strongest results rest on constructed records: 3 of the 5 part-1 missions, all 9 E8 twins, and all 12 part-5 E10 synthetic multi-hop and contradiction missions add governance/decision records (under `synthetic/`) to real repositories.
 - **One model family.** Every arm, including the 96K grep agent, runs on SubQ Savant 1.4 and Snap 1.3. Nothing here says how other models would do.
 - **Ground truth from upstream tests.** Organic truth is the dataset's hidden-test verdict (`resolved`). Two E6 missions (csvkit-770 and csvkit-800) are SHIP under it but fail the full suite; they are scored both ways.
-- **Harness tree cleanliness.** Part 1, Part 4, and all 72 primary Part 5 (E10 synthetic multi-hop and contradiction) `S_FULL` and `B1` cells ran on clean commits; `prereg2-E4b`, `prereg2-E8`, some `prereg2-E6` cells, and 16 `prereg3-E9` `SNAP_L234` cells ran with uncommitted harness edits (`+dirty` in the ledger), and Part 5's secondary `A`/`C` stages logged `+dirty` (attributed in the ledger to the Stage 1 `eval_results.json` rewrite, not independently proven from checkpoints alone). Every cell's prompt hash matches the committed prompts (`uv run python scripts/verify_prompt_hashes.py`); provenance details are in [`docs/EXPERIMENT_LEDGER.md#provenance-notes-dirty-harness-commits`](docs/EXPERIMENT_LEDGER.md#provenance-notes-dirty-harness-commits).
+- **Harness tree cleanliness.** Part 1, Part 4, and all 72 primary Part 5 (E10 synthetic multi-hop and contradiction) `S_FULL` and `B1` cells ran on clean commits; `prereg2-E4b`, `prereg2-E8`, some `prereg2-E6` cells, and 16 `prereg3-E9` `SNAP_L234` cells ran with uncommitted harness edits (`+dirty` in the ledger), and Part 5's secondary `A`/`C` stages logged `+dirty` (attributed in the ledger to the Stage 1 `eval_results.json` rewrite, not independently proven from checkpoints alone). The available registered checkpoint prompt hashes for Parts 1–5 match the committed prompts; Part 6 is outside this verifier's scope (`uv run python scripts/verify_prompt_hashes.py`); provenance details are in [`docs/EXPERIMENT_LEDGER.md#provenance-notes-dirty-harness-commits`](docs/EXPERIMENT_LEDGER.md#provenance-notes-dirty-harness-commits).
 <!-- /claims:limits -->
 
 ---
@@ -267,13 +361,15 @@ See the full product handbook at [`docs/REMAND_WRIT.md`](docs/REMAND_WRIT.md).
 
 ```bash
 # Zero-clone CLI via uvx (add --dry-run to run without SUBQ_API_KEY)
-uvx --from git+https://github.com/Dewars30/remand@v1.0.2 remand-writ \
+uvx --from git+https://github.com/Dewars30/remand@v1.1.2 remand-writ \
   --repo . --base origin/main --head HEAD \
   --replay-cmd "uv run pytest -q" \
   --markdown .remand-writ/decision_ledger.md \
   --intoto .remand-writ/decision_ledger.intoto.json \
   --sarif .remand-writ/remand_writ.sarif
 ```
+
+The citation and execution policies are opt-in. See [what they check](docs/REMAND_WRIT.md#when-the-pr-cites-itself) before using recommendations in CI.
 
 Inside a clone of this repo:
 
@@ -292,19 +388,24 @@ uv sync --extra mine && uv run remand mine && uv run remand bundle
 uv run remand replay
 ```
 
-The pre-registered results are not re-run by these commands (that is about $25 at list price and many hours); they are in [`data/public/analysis/prereg/`](data/public/analysis/prereg/). `make estimate RUN_ID=x ARGS="--repeat 3"` prints a run's planned calls and cost without calling the API.
+These commands do not rerun the original five parts ($29.70 at list price, excluding follow-ups). See [`data/public/analysis/prereg/`](data/public/analysis/prereg/). `make estimate RUN_ID=x ARGS="--repeat 3"` prints a run's planned calls and cost without calling the API.
 
 **Drop-in GitHub Action ([`action.yml`](action.yml)):**
 ```yaml
-- uses: Dewars30/remand@v1.0.2
+- uses: Dewars30/remand@v1.1.2
   with:
     replay-cmd: uv run pytest -q
     subq-api-key: ${{ secrets.SUBQ_API_KEY }}
 ```
 
-**Claude Code Skill ([`integrations/claude-code/remand/SKILL.md`](integrations/claude-code/remand/SKILL.md)):**
+**Agent skills:** [Claude Code](integrations/claude-code/remand/SKILL.md) · [OpenCode](integrations/opencode/SKILL.md) · [Codex](integrations/codex/SKILL.md)
 ```bash
 mkdir -p ~/.claude/skills/remand && curl -fsSL https://raw.githubusercontent.com/Dewars30/remand/main/integrations/claude-code/remand/SKILL.md -o ~/.claude/skills/remand/SKILL.md
+```
+
+**MCP server** · In v1.1.2, an explicit `replay_cmd` runs on the host unless you also supply `replay_docker_image`. [Review the MCP upgrade guidance](docs/REMAND_WRIT.md#mcp-server-remand-mcp) before running a command.
+```json
+{"mcpServers": {"remand": {"command": "uvx", "args": ["--from", "git+https://github.com/Dewars30/remand@v1.1.2", "remand-mcp"]}}}
 ```
 
 Configured via [`.remand.toml`](.remand.toml), issuing a hash-bound `decision_ledger.json` (signable with Sigstore via `actions/attest`, opt-in `attest: true`) + sticky PR comments (`<!-- remand-writ:sticky-comment -->`) + an `in-toto` v1 Statement + SARIF 2.1.0 (`remand_writ.sarif`). See [`.github/workflows/remand-writ.yml`](.github/workflows/remand-writ.yml).
@@ -320,6 +421,8 @@ The first version was built in one overnight session. Its commits are grouped by
 ## Data, Credits & Third-Party Licenses
 - **Agent trajectory dataset:** Organic missions are built from [Nebius `SWE-rebench-openhands-trajectories`](https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories) ([CC BY 4.0 license](https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories/raw/main/LICENSE)). Public trace exports under `web/public/traces/` include bounded excerpts only (no raw bundle prefixes) and redact home directory paths (`<home>`), non-public emails (`<email>`), and secret-shaped strings (`<secret>`) via `scripts/export_site_traces.py`; raw bundles under `data/raw/` are gitignored.
 - **Upstream open-source repositories audited in organic missions:** `python-pillow/Pillow`, `tobymao/sqlglot`, `ithaka/apiron`, `beeware/briefcase`, `wireservice/csvkit`, `peterbe/hashin`, `mwouts/jupytext`, `jupyter/nbgrader`, `googleapis/python-firestore`, `pypa/setuptools_scm`, `streamlink/streamlink`, `alexgolec/tda-api`, and `pypa/virtualenv` (each under its respective open-source license).
+- **Upstream open-source repositories in Part 7 B2 (`4.02M` stack):** `fastapi/fastapi`, `encode/starlette`, `pydantic/pydantic`, `encode/httpx`, `encode/httpcore`, `encode/uvicorn`, `agronholm/anyio`, `pydantic/pydantic-settings`, `python-hyper/h11`, `pallets/werkzeug`, `pallets/flask`, `urllib3/urllib3`, `psf/requests`, `pallets/jinja`, `pallets/markupsafe`, and `pallets/itsdangerous`.
+- **Upstream open-source repositories in Part 7 B1 (point-in-time open PR audit):** `psf/black`, `pypose/pypose`, `rfsbraz/deleterr`, `ecmwf/WeatherGenerator`, `keycardai/python-sdk`, `bayesian-optimization/BayesianOptimization`, `opendatahub-io/rhoai-mcp`, `larskotthoff/notmuch-sync`, `dgilland/pydash`, and `GlobalFishingWatch/gfw-common`.
 - **Web & tooling dependencies:** Built with React, Vite, Tailwind CSS, Shiki, Vaul, cmdk, Sonner, Lucide, Playwright, Typer, Pydantic, and Tiktoken; AI inference uses Subquadratic Snap 1.3 and Savant 1.4 APIs.
 
 ## Documentation & Governance
